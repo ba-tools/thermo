@@ -1,5 +1,12 @@
 import Foundation
 import Combine
+import os
+
+// MARK: - Logging
+
+/// Unified logging for the app. View with:
+///   log show --predicate 'subsystem == "org.batools.thermo"' --last 5m
+let thermoLog = Logger(subsystem: "org.batools.thermo", category: "sensors")
 
 // MARK: - Sensor Reading Model
 
@@ -38,6 +45,27 @@ struct OverviewReading: Identifiable {
     let sensorCount: Int
 }
 
+// MARK: - Sensor Snapshot
+//
+// Immutable value type holding one complete poll's worth of derived state.
+// Computed off the main thread, then published once — so a single poll fires
+// exactly one SwiftUI invalidation instead of one per property.
+
+struct SensorSnapshot {
+    var readings: [SensorReading]
+    var overviewReadings: [OverviewReading]
+    var sensorCount: Int
+    var maxDieTemp: Double
+    var avgDieTemp: Double
+    var minDieTemp: Double
+    var lastUpdate: Date
+
+    static let empty = SensorSnapshot(
+        readings: [], overviewReadings: [], sensorCount: 0,
+        maxDieTemp: 0, avgDieTemp: 0, minDieTemp: 0, lastUpdate: .distantPast
+    )
+}
+
 // MARK: - IOKit Dynamic Loading
 
 private typealias CreateFunc       = @convention(c) (CFAllocator?) -> UnsafeMutableRawPointer?
@@ -56,6 +84,7 @@ private struct IOKitBridge {
 
     static let shared: IOKitBridge? = {
         guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW) else {
+            thermoLog.error("Failed to dlopen IOKit framework")
             return nil
         }
         func load<T>(_ name: String) -> T? {
@@ -68,13 +97,20 @@ private struct IOKitBridge {
               let cp: CopyPropertyFunc = load("IOHIDServiceClientCopyProperty"),
               let ce: CopyEventFunc = load("IOHIDServiceClientCopyEvent"),
               let gf: GetFloatFunc = load("IOHIDEventGetFloatValue")
-        else { return nil }
+        else {
+            thermoLog.error("Failed to resolve one or more IOKit HID symbols (macOS API may have changed)")
+            return nil
+        }
 
         // Create client once and reuse — avoids leaking a new client every poll
-        guard let client = c(kCFAllocatorDefault) else { return nil }
+        guard let client = c(kCFAllocatorDefault) else {
+            thermoLog.error("IOHIDEventSystemClientCreate returned nil")
+            return nil
+        }
         let matching: [String: Any] = ["PrimaryUsagePage": 0xFF00, "PrimaryUsage": 5]
         sm(client, matching as CFDictionary)
 
+        thermoLog.debug("IOKit HID sensor bridge initialized")
         return IOKitBridge(client: client, copyServices: cs,
                            copyProperty: cp, copyEvent: ce, getFloat: gf)
     }()
@@ -82,16 +118,24 @@ private struct IOKitBridge {
 
 // MARK: - Sensor Manager
 
-class SensorManager: ObservableObject {
-    @Published var readings: [SensorReading] = []
-    @Published var maxDieTemp: Double = 0
-    @Published var avgDieTemp: Double = 0
-    @Published var minDieTemp: Double = 0
-    @Published var sensorCount: Int = 0
-    @Published var lastUpdate: Date = Date()
-    @Published var isAvailable: Bool = true
+final class SensorManager: ObservableObject {
+    /// Single batched publish point — one poll → one SwiftUI invalidation.
+    @Published private(set) var snapshot: SensorSnapshot = .empty
+    @Published private(set) var isAvailable: Bool = true
+
+    // Convenience accessors so existing views/AppDelegate read state unchanged.
+    var readings: [SensorReading]          { snapshot.readings }
+    var overviewReadings: [OverviewReading] { snapshot.overviewReadings }
+    var sensorCount: Int                    { snapshot.sensorCount }
+    var maxDieTemp: Double                  { snapshot.maxDieTemp }
+    var avgDieTemp: Double                  { snapshot.avgDieTemp }
+    var minDieTemp: Double                  { snapshot.minDieTemp }
+    var lastUpdate: Date                    { snapshot.lastUpdate }
 
     private var timer: Timer?
+
+    /// Sensor I/O runs here so the main thread is never blocked by IOKit.
+    private let readQueue = DispatchQueue(label: "org.batools.thermo.sensors", qos: .utility)
 
     var menuBarIcon: String {
         if maxDieTemp >= 90 { return "thermometer.sun.fill" }
@@ -105,7 +149,58 @@ class SensorManager: ObservableObject {
         return "\(Int(round(maxDieTemp)))°"
     }
 
-    var overviewReadings: [OverviewReading] {
+    init() {
+        isAvailable = IOKitBridge.shared != nil
+        if !isAvailable {
+            thermoLog.error("Sensor bridge unavailable — no temperatures will be shown")
+        }
+        startPolling()
+    }
+
+    deinit {
+        timer?.invalidate()
+    }
+
+    func startPolling(interval: TimeInterval = 3.0) {
+        timer?.invalidate()
+        let t = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            self?.refresh()
+        }
+        // Let the OS coalesce our wakeups with other timers — meaningfully
+        // reduces battery drain versus a strict, zero-tolerance timer.
+        t.tolerance = interval * 0.25
+        timer = t
+        thermoLog.debug("Polling every \(interval, format: .fixed(precision: 1))s (tolerance \(t.tolerance, format: .fixed(precision: 1))s)")
+        refresh() // immediate first read
+    }
+
+    func refresh() {
+        readQueue.async { [weak self] in
+            let snap = Self.buildSnapshot()
+            DispatchQueue.main.async {
+                self?.snapshot = snap
+            }
+        }
+    }
+
+    // MARK: - Snapshot Building (runs off the main thread)
+
+    private static func buildSnapshot() -> SensorSnapshot {
+        let readings = readTemperatures()
+        let dieTemps = readings.filter { $0.category == "Die" }.map { $0.temperature }
+        thermoLog.debug("Read \(readings.count, privacy: .public) sensors on \(Thread.isMainThread ? "MAIN" : "background", privacy: .public) thread")
+        return SensorSnapshot(
+            readings: readings,
+            overviewReadings: buildOverview(readings),
+            sensorCount: readings.count,
+            maxDieTemp: dieTemps.max() ?? 0,
+            avgDieTemp: dieTemps.isEmpty ? 0 : dieTemps.reduce(0, +) / Double(dieTemps.count),
+            minDieTemp: dieTemps.min() ?? 0,
+            lastUpdate: Date()
+        )
+    }
+
+    private static func buildOverview(_ readings: [SensorReading]) -> [OverviewReading] {
         let groups: [(key: String, name: String, icon: String)] = [
             ("Die", "CPU / GPU", "cpu"),
             ("Device", "Device", "laptopcomputer"),
@@ -125,35 +220,6 @@ class SensorManager: ObservableObject {
                 sensorCount: sensors.count
             )
         }
-    }
-
-    init() {
-        isAvailable = IOKitBridge.shared != nil
-        refresh()
-        startPolling()
-    }
-
-    deinit {
-        timer?.invalidate()
-    }
-
-    func startPolling(interval: TimeInterval = 3.0) {
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            self?.refresh()
-        }
-    }
-
-    func refresh() {
-        let newReadings = Self.readTemperatures()
-        readings = newReadings
-        sensorCount = newReadings.count
-        lastUpdate = Date()
-
-        let dieTemps = newReadings.filter { $0.category == "Die" }.map { $0.temperature }
-        maxDieTemp = dieTemps.max() ?? 0
-        minDieTemp = dieTemps.min() ?? 0
-        avgDieTemp = dieTemps.isEmpty ? 0 : dieTemps.reduce(0, +) / Double(dieTemps.count)
     }
 
     // MARK: - Sensor Reading
@@ -178,7 +244,10 @@ class SensorManager: ObservableObject {
         var rawSensors: [RawSensor] = []
 
         for i in 0..<count {
-            let svc = UnsafeMutableRawPointer(mutating: CFArrayGetValueAtIndex(services, i)!)
+            // Guard against a nil service pointer rather than force-unwrapping.
+            guard let rawPtr = CFArrayGetValueAtIndex(services, i) else { continue }
+            let svc = UnsafeMutableRawPointer(mutating: rawPtr)
+
             let rawName = bridge.copyProperty(svc, "Product" as CFString)?
                 .takeRetainedValue() as? String ?? "Sensor \(i)"
 
@@ -191,6 +260,7 @@ class SensorManager: ObservableObject {
 
             guard let event = bridge.copyEvent(svc, 15, 0, 0) else { continue }
             let temp = bridge.getFloat(event, UInt32(15) << 16)
+            // Balance the +1 retain from copyEvent.
             _ = Unmanaged<AnyObject>.fromOpaque(event).takeRetainedValue()
 
             if temp > -40 && temp < 200 {

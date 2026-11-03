@@ -59,8 +59,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 .frame(width: 380, height: 400)
         )
 
-        // Update status bar on sensor changes
-        observation = sensorManager.$maxDieTemp.sink { [weak self] _ in
+        // Update status bar on sensor changes (single batched snapshot publish)
+        observation = sensorManager.$snapshot.sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateStatusButton() }
         }
 
