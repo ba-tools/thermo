@@ -104,7 +104,7 @@ struct DashboardView: View {
             AboutView()
         }
         .onChange(of: pollingInterval) { newValue in
-            sensorManager.startPolling(interval: newValue)
+            sensorManager.setUserInterval(newValue)
         }
     }
 
@@ -187,9 +187,16 @@ struct DashboardView: View {
                 .symbolRenderingMode(.hierarchical)
                 .font(.system(size: 32))
                 .foregroundStyle(.tertiary)
-            Text(sensorManager.isAvailable ? "No sensors found" : "IOKit unavailable")
+            Text(sensorManager.isAvailable ? "No sensors found" : "Sensor access unavailable")
                 .font(.subheadline)
                 .foregroundStyle(.tertiary)
+            Text(sensorManager.isAvailable
+                 ? "This Mac didn't report any temperature sensors."
+                 : "Thermo couldn't read the system sensors on this version of macOS.")
+                .font(.caption2)
+                .foregroundStyle(.quaternary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
             Spacer()
         }
     }

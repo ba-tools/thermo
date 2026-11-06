@@ -137,6 +137,13 @@ final class SensorManager: ObservableObject {
     /// Sensor I/O runs here so the main thread is never blocked by IOKit.
     private let readQueue = DispatchQueue(label: "org.batools.thermo.sensors", qos: .utility)
 
+    // The menu bar shows temperature continuously at the user-chosen interval.
+    // Two battery optimizations that do NOT change the visible update rate:
+    // timer coalescing (tolerance) and pausing only while the display/system is
+    // asleep — when nothing is visible anyway.
+    private var userInterval: TimeInterval = 3.0   // update cadence (user setting)
+    private var isSuspended = false                // display/system asleep?
+
     var menuBarIcon: String {
         if maxDieTemp >= 90 { return "thermometer.sun.fill" }
         if maxDieTemp >= 70 { return "thermometer.high" }
@@ -154,24 +161,60 @@ final class SensorManager: ObservableObject {
         if !isAvailable {
             thermoLog.error("Sensor bridge unavailable — no temperatures will be shown")
         }
-        startPolling()
+        let stored = UserDefaults.standard.double(forKey: "pollingInterval")
+        if stored > 0 { userInterval = stored }
+        refresh()      // immediate first reading so the menu bar populates at launch
+        applyPolling() // popover starts closed → idle cadence
     }
 
     deinit {
         timer?.invalidate()
     }
 
-    func startPolling(interval: TimeInterval = 3.0) {
+    /// Update cadence chosen by the user in Settings — governs the continuous
+    /// menu-bar updates.
+    func setUserInterval(_ interval: TimeInterval) {
+        userInterval = interval
+        applyPolling()
+    }
+
+    /// Refresh immediately (e.g. the instant the popover opens) for
+    /// responsiveness; the ongoing cadence is unchanged.
+    func refreshNow() {
+        refresh()
+    }
+
+    /// Pause polling while the display/system is asleep (nothing is visible);
+    /// resume with an immediate reading on wake.
+    func suspend() {
+        guard !isSuspended else { return }
+        isSuspended = true
+        applyPolling()
+    }
+
+    func resume() {
+        guard isSuspended else { return }
+        isSuspended = false
+        refresh()
+        applyPolling()
+    }
+
+    private func applyPolling() {
         timer?.invalidate()
+        timer = nil
+        guard !isSuspended else {
+            thermoLog.debug("Polling suspended (display/system asleep)")
+            return
+        }
+        let interval = userInterval
         let t = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             self?.refresh()
         }
-        // Let the OS coalesce our wakeups with other timers — meaningfully
-        // reduces battery drain versus a strict, zero-tolerance timer.
+        // Let the OS coalesce our wakeups with other timers — a battery win that
+        // does not change the visible update rate.
         t.tolerance = interval * 0.25
         timer = t
-        thermoLog.debug("Polling every \(interval, format: .fixed(precision: 1))s (tolerance \(t.tolerance, format: .fixed(precision: 1))s)")
-        refresh() // immediate first read
+        thermoLog.debug("Polling every \(interval, format: .fixed(precision: 1))s")
     }
 
     func refresh() {
@@ -294,7 +337,8 @@ final class SensorManager: ObservableObject {
             let temps = groups[key]!
             let avgTemp = temps.reduce(0, +) / Double(temps.count)
 
-            var displayName = friendlyName(key.rawName)
+            let base = classify(key.rawName)
+            var displayName = base.name
 
             // Append number to distinguish sensors that share the same rawName
             // but have different locationIDs (e.g., 6 battery sensors)
@@ -309,7 +353,7 @@ final class SensorManager: ObservableObject {
                 rawName: key.rawName,
                 name: displayName,
                 temperature: avgTemp,
-                category: categorize(key.rawName)
+                category: base.category
             ))
         }
 
@@ -317,6 +361,18 @@ final class SensorManager: ObservableObject {
     }
 
     // MARK: - Naming & Categorization
+
+    /// Cache of rawName → (displayName, category). Sensor raw names are stable,
+    /// so each is classified once instead of on every poll. Only ever read/written
+    /// from the serial `readQueue`, so no locking is required.
+    private static var classifyCache: [String: (name: String, category: String)] = [:]
+
+    private static func classify(_ rawName: String) -> (name: String, category: String) {
+        if let hit = classifyCache[rawName] { return hit }
+        let result = (name: friendlyName(rawName), category: categorize(rawName))
+        classifyCache[rawName] = result
+        return result
+    }
 
     private static func categorize(_ raw: String) -> String {
         let l = raw.lowercased()
