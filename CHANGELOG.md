@@ -6,7 +6,19 @@ Newest version at the top.
 Version numbers below 1.0 are pre-release. Version 1.0 will be the first
 properly signed, notarized public release.
 
-## [0.2.0] — Foundation (in testing)
+## [0.3.0] — Power & polish
+
+- The menu bar keeps showing live temperature continuously, updating at the
+  refresh rate you pick in Settings.
+- Gentler on battery without slowing those updates: the app lets macOS group its
+  temperature checks together, and it pauses checking only while your Mac's
+  display is asleep (nothing is visible then), resuming instantly on wake.
+- Opening the window instantly refreshes the readings.
+- Faster, lighter sensor processing (names and categories are figured out once
+  and remembered instead of every time).
+- Clearer message when no sensors are available, explaining what happened.
+
+## [0.2.0] — Foundation
 
 - Temperature checks now happen quietly in the background, so opening the menu
   and the popover always feels smooth and never stutters.

@@ -15,7 +15,7 @@ struct TempMonitorApp: App {
 
 // MARK: - App Delegate
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     let sensorManager = SensorManager()
@@ -23,11 +23,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var defaultsObserver: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Apply stored polling interval
-        let storedInterval = UserDefaults.standard.double(forKey: "pollingInterval")
-        if storedInterval > 0 {
-            sensorManager.startPolling(interval: storedInterval)
-        }
+        // Polling cadence is managed by SensorManager (idle while closed; the
+        // stored interval is applied on init and while the popover is open).
 
         // Sync launch-at-login toggle with actual OS state
         let isEnabled = SMAppService.mainApp.status == .enabled
@@ -54,6 +51,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentSize = NSSize(width: 380, height: 400)
         popover.behavior = .transient
         popover.animates = true
+        popover.delegate = self
         popover.contentViewController = NSHostingController(
             rootView: DashboardView(sensorManager: sensorManager)
                 .frame(width: 380, height: 400)
@@ -71,7 +69,31 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             self?.updateStatusButton()
         }
+
+        // Pause polling while the display or system is asleep; resume on wake.
+        let ws = NSWorkspace.shared.notificationCenter
+        for name: NSNotification.Name in [
+            NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.willSleepNotification,
+        ] {
+            ws.addObserver(self, selector: #selector(onSleep), name: name, object: nil)
+        }
+        for name: NSNotification.Name in [
+            NSWorkspace.screensDidWakeNotification,
+            NSWorkspace.didWakeNotification,
+        ] {
+            ws.addObserver(self, selector: #selector(onWake), name: name, object: nil)
+        }
     }
+
+    @objc private func onSleep() { sensorManager.suspend() }
+    @objc private func onWake()  { sensorManager.resume() }
+
+    // MARK: - NSPopoverDelegate
+
+    // Refresh instantly when the window opens; the ongoing cadence is unchanged
+    // (the menu bar already updates continuously at the user's chosen interval).
+    func popoverDidShow(_ notification: Notification) { sensorManager.refreshNow() }
 
     private func updateStatusButton() {
         guard let button = statusItem.button else { return }
