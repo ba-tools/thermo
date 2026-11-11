@@ -6,6 +6,17 @@ Newest version at the top.
 Version numbers below 1.0 are pre-release. Version 1.0 will be the first
 properly signed, notarized public release.
 
+## [0.4.0] — Ready-to-sign release build
+
+- Now runs on both Intel and Apple Silicon Macs (a single universal app).
+- Built with Apple's security hardening turned on, as required for a trusted,
+  notarized release.
+- Includes a privacy label declaring the app collects no data and doesn't
+  track you.
+- New one-command packaging that produces a ready-to-install disk image (DMG).
+  Signing it for distribution to other Macs just needs your Apple Developer
+  account — everything else is wired up and switches on automatically.
+
 ## [0.3.0] — Power & polish
 
 - The menu bar keeps showing live temperature continuously, updating at the
