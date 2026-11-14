@@ -6,6 +6,15 @@ Newest version at the top.
 Version numbers below 1.0 are pre-release. Version 1.0 will be the first
 properly signed, notarized public release.
 
+## [0.5.0] — Crash reporting
+
+- Added optional crash reporting so bugs can be found and fixed. It stays off
+  until you turn it on, asks your permission the first time, and can be toggled
+  anytime from the gear menu.
+- No personal data and no temperature readings are ever collected — only crash
+  details, and only if you opt in.
+- Updated the app's privacy label to reflect this.
+
 ## [0.4.0] — Ready-to-sign release build
 
 - Now runs on both Intel and Apple Silicon Macs (a single universal app).
