@@ -16,7 +16,16 @@ SRCS=(
     "$SCRIPT_DIR/SensorManager.swift"
     "$SCRIPT_DIR/DashboardView.swift"
     "$SCRIPT_DIR/SettingsView.swift"
+    "$SCRIPT_DIR/Observability.swift"
 )
+
+# Sentry (crash reporting) is statically linked from a vendored xcframework —
+# no embedded framework, so nothing to re-sign and no hardened-runtime library
+# validation to worry about. build.sh fetches it on demand.
+SENTRY_SLICE="$SCRIPT_DIR/vendor/Sentry.xcframework/macos-arm64_arm64e_x86_64"
+if [ ! -d "$SENTRY_SLICE/Sentry.framework" ]; then
+    "$SCRIPT_DIR/vendor.sh"
+fi
 
 echo "Building $APP_NAME $VERSION (build $BUILD_NUMBER)..."
 
@@ -37,6 +46,13 @@ compile_slice() {
         -framework AppKit \
         -framework IOKit \
         -framework ServiceManagement \
+        -F "$SENTRY_SLICE" \
+        -framework Sentry \
+        -framework Security \
+        -framework SystemConfiguration \
+        -Xlinker -ObjC \
+        -lc++ -lz \
+        -g \
         -O \
         -o "$BUILD/$BINARY-$arch" \
         "${SRCS[@]}"
@@ -49,6 +65,10 @@ echo "  creating universal binary (arm64 + x86_64)..."
 lipo -create -output "$BUILD/$BINARY" "$BUILD/$BINARY-arm64" "$BUILD/$BINARY-x86_64"
 rm -f "$BUILD/$BINARY-arm64" "$BUILD/$BINARY-x86_64"
 
+# Generate a dSYM so Sentry can symbolicate release crash reports
+echo "  generating dSYM..."
+dsymutil "$BUILD/$BINARY" -o "$BUILD/$APP_NAME.dSYM" 2>/dev/null || echo "  (dsymutil skipped)"
+
 # Assemble the .app bundle
 mkdir -p "$BUNDLE/Contents/MacOS"
 mkdir -p "$BUNDLE/Contents/Resources"
@@ -60,6 +80,17 @@ cp "$SCRIPT_DIR/PrivacyInfo.xcprivacy" "$BUNDLE/Contents/Resources/"
 # Inject version from the VERSION file (source of truth) + git-derived build number
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$BUNDLE/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$BUNDLE/Contents/Info.plist"
+
+# Bake the Sentry DSN into the bundle. Empty until you configure it (env
+# SENTRY_DSN, or a git-ignored sentry-dsn.txt) — with no DSN the app never
+# starts Sentry and never prompts for consent, so it stays fully inert.
+SENTRY_DSN="${SENTRY_DSN:-}"
+if [ -z "$SENTRY_DSN" ] && [ -f "$SCRIPT_DIR/sentry-dsn.txt" ]; then
+    SENTRY_DSN="$(tr -d '[:space:]' < "$SCRIPT_DIR/sentry-dsn.txt")"
+fi
+/usr/libexec/PlistBuddy -c "Add :SentryDSN string $SENTRY_DSN" "$BUNDLE/Contents/Info.plist" 2>/dev/null \
+    || /usr/libexec/PlistBuddy -c "Set :SentryDSN $SENTRY_DSN" "$BUNDLE/Contents/Info.plist"
+[ -n "$SENTRY_DSN" ] && echo "  Sentry DSN: configured" || echo "  Sentry DSN: not set (crash reporting inert)"
 
 # Code signing.
 #   - If a "Developer ID Application" certificate is installed: sign with it,
