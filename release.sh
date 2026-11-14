@@ -20,6 +20,17 @@ DMG="$BUILD/$APP_NAME-$VERSION.dmg"
 # 1. Build + sign the app
 "$SCRIPT_DIR/build.sh"
 
+# 1b. Upload debug symbols to Sentry so crash reports show function names/lines.
+#     Needs sentry-cli plus SENTRY_AUTH_TOKEN / SENTRY_ORG / SENTRY_PROJECT.
+if command -v sentry-cli >/dev/null 2>&1 \
+    && [ -n "${SENTRY_AUTH_TOKEN:-}" ] && [ -n "${SENTRY_ORG:-}" ] && [ -n "${SENTRY_PROJECT:-}" ]; then
+    echo "Uploading dSYMs to Sentry ($SENTRY_ORG/$SENTRY_PROJECT)..."
+    sentry-cli debug-files upload --org "$SENTRY_ORG" --project "$SENTRY_PROJECT" "$BUILD/$APP_NAME.dSYM"
+else
+    echo "Skipping Sentry dSYM upload — set SENTRY_AUTH_TOKEN/SENTRY_ORG/SENTRY_PROJECT"
+    echo "  and install sentry-cli (brew install getsentry/tools/sentry-cli) to enable."
+fi
+
 # 2. Decide whether notarization is possible
 notarize() {
     local target="$1"

@@ -31,6 +31,7 @@ struct DashboardView: View {
     @AppStorage("tempUnit") private var tempUnit: String = "C"
     @AppStorage("pollingInterval") private var pollingInterval: Double = 3.0
     @AppStorage("launchAtLogin") private var launchAtLogin: Bool = false
+    @AppStorage("crashReportingEnabled") private var crashReportingEnabled: Bool = false
 
     private let categoryOrder = ["Die", "Device", "Storage", "Battery", "Calibration", "Other"]
     private let categoryLabels: [String: String] = [
@@ -238,6 +239,10 @@ struct DashboardView: View {
 
                 Toggle("Launch at Login", isOn: launchAtLoginBinding)
 
+                if Observability.isConfigured {
+                    Toggle("Send Crash Reports", isOn: crashReportingBinding)
+                }
+
                 Divider()
 
                 Button("About Thermo") { showingAbout = true }
@@ -269,6 +274,13 @@ struct DashboardView: View {
                     try? SMAppService.mainApp.unregister()
                 }
             }
+        )
+    }
+
+    private var crashReportingBinding: Binding<Bool> {
+        Binding(
+            get: { crashReportingEnabled },
+            set: { Observability.setEnabled($0) }
         )
     }
 }

@@ -84,6 +84,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         ] {
             ws.addObserver(self, selector: #selector(onWake), name: name, object: nil)
         }
+
+        // Crash reporting: start it for returning opted-in users, then ask
+        // first-run users for consent (both no-ops until a DSN is configured).
+        Observability.startIfEnabled()
+        Observability.requestConsentIfNeeded()
     }
 
     @objc private func onSleep() { sensorManager.suspend() }
