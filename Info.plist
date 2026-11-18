@@ -30,5 +30,12 @@
     <true/>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
+    <!-- Sparkle auto-update. Host appcast.xml + the DMGs at this URL. -->
+    <key>SUFeedURL</key>
+    <string>https://cdn.batools.online/thermo/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>/SKuXD9Jng6z/LFdBTIG/qW0N/KPadmVfHlwbjFTW5Q=</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
 </dict>
 </plist>

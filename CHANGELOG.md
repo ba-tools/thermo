@@ -6,6 +6,13 @@ Newest version at the top.
 Version numbers below 1.0 are pre-release. Version 1.0 will be the first
 properly signed, notarized public release.
 
+## [0.6.0] — Automatic updates
+
+- Thermo can now keep itself up to date. A "Check for Updates…" item was added
+  to the gear menu, and it also checks for new versions in the background.
+- Updates are cryptographically signed, so only genuine Thermo updates can ever
+  be installed.
+
 ## [0.5.0] — Crash reporting
 
 - Added optional crash reporting so bugs can be found and fixed. It stays off
