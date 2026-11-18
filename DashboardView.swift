@@ -245,6 +245,7 @@ struct DashboardView: View {
 
                 Divider()
 
+                Button("Check for Updates…") { UpdaterController.shared.checkForUpdates() }
                 Button("About Thermo") { showingAbout = true }
 
                 Divider()
