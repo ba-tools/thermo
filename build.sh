@@ -17,13 +17,16 @@ SRCS=(
     "$SCRIPT_DIR/DashboardView.swift"
     "$SCRIPT_DIR/SettingsView.swift"
     "$SCRIPT_DIR/Observability.swift"
+    "$SCRIPT_DIR/Updater.swift"
 )
 
-# Sentry (crash reporting) is statically linked from a vendored xcframework —
-# no embedded framework, so nothing to re-sign and no hardened-runtime library
-# validation to worry about. build.sh fetches it on demand.
+# Third-party deps (git-ignored, fetched on demand by vendor.sh):
+#   - Sentry: statically linked (no embedded framework, no re-signing needed).
+#   - Sparkle: a DYNAMIC framework — embedded in Contents/Frameworks and
+#     re-signed inside-out so it loads under the hardened runtime.
 SENTRY_SLICE="$SCRIPT_DIR/vendor/Sentry.xcframework/macos-arm64_arm64e_x86_64"
-if [ ! -d "$SENTRY_SLICE/Sentry.framework" ]; then
+SPARKLE_DIR="$SCRIPT_DIR/vendor/Sparkle-2.9.4"
+if [ ! -d "$SENTRY_SLICE/Sentry.framework" ] || [ ! -d "$SPARKLE_DIR/Sparkle.framework" ]; then
     "$SCRIPT_DIR/vendor.sh"
 fi
 
@@ -52,6 +55,9 @@ compile_slice() {
         -framework SystemConfiguration \
         -Xlinker -ObjC \
         -lc++ -lz \
+        -F "$SPARKLE_DIR" \
+        -framework Sparkle \
+        -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
         -g \
         -O \
         -o "$BUILD/$BINARY-$arch" \
@@ -63,7 +69,8 @@ compile_slice x86_64
 
 echo "  creating universal binary (arm64 + x86_64)..."
 lipo -create -output "$BUILD/$BINARY" "$BUILD/$BINARY-arm64" "$BUILD/$BINARY-x86_64"
-rm -f "$BUILD/$BINARY-arm64" "$BUILD/$BINARY-x86_64"
+rm -rf "$BUILD/$BINARY-arm64" "$BUILD/$BINARY-x86_64" \
+       "$BUILD/$BINARY-arm64.dSYM" "$BUILD/$BINARY-x86_64.dSYM"
 
 # Generate a dSYM so Sentry can symbolicate release crash reports
 echo "  generating dSYM..."
@@ -97,22 +104,45 @@ fi
 #     hardened runtime, and a secure timestamp → notarizable & distributable.
 #   - Otherwise: ad-hoc sign with hardened runtime → runs on this Mac and lets
 #     you validate the hardened-runtime flag before a cert exists.
-# Thermo.entitlements is intentionally an empty dict: the app is not sandboxed
-# (the IOKit sensor API is incompatible with the App Sandbox) and needs no
-# special entitlements — IOKit is an Apple platform framework, so it loads fine
-# under the hardened runtime. Note: entitlements plists must not contain XML
-# comments (AMFI's parser rejects them), so the rationale lives here.
-ENTITLEMENTS="$SCRIPT_DIR/Thermo.entitlements"
 DEV_ID="$(security find-identity -v -p codesigning 2>/dev/null \
     | grep -m1 "Developer ID Application" | sed -E 's/.*"(.*)".*/\1/' || true)"
+SIGN_ID="${DEV_ID:--}"   # Developer ID name, or "-" for ad-hoc
 
+# Entitlements (both plists are non-sandboxed — the IOKit sensor API is
+# incompatible with the App Sandbox; note AMFI rejects XML comments in these):
+#   - Developer ID: re-signed Sparkle shares the app's Team ID, so library
+#     validation passes → use the empty Thermo.entitlements.
+#   - Ad-hoc (no Team ID): must disable library validation to load the embedded
+#     Sparkle framework → Thermo-adhoc.entitlements. Dev builds only.
 if [ -n "$DEV_ID" ]; then
-    echo "  signing with: $DEV_ID (hardened runtime + timestamp)"
+    ENTITLEMENTS="$SCRIPT_DIR/Thermo.entitlements"
+else
+    ENTITLEMENTS="$SCRIPT_DIR/Thermo-adhoc.entitlements"
+fi
+
+# Embed Sparkle.framework and sign it inside-out (nested code first, then the
+# framework) before signing the app. Re-signing with our own identity is what
+# lets it load under the hardened runtime.
+echo "  embedding + signing Sparkle.framework..."
+mkdir -p "$BUNDLE/Contents/Frameworks"
+cp -R "$SPARKLE_DIR/Sparkle.framework" "$BUNDLE/Contents/Frameworks/"
+SPARKLE_FW="$BUNDLE/Contents/Frameworks/Sparkle.framework"
+SP_SIGN=(codesign --force --options runtime)
+[ -n "$DEV_ID" ] && SP_SIGN+=(--timestamp)
+"${SP_SIGN[@]}" --sign "$SIGN_ID" "$SPARKLE_FW/Versions/B/XPCServices/Downloader.xpc"
+"${SP_SIGN[@]}" --sign "$SIGN_ID" "$SPARKLE_FW/Versions/B/XPCServices/Installer.xpc"
+"${SP_SIGN[@]}" --sign "$SIGN_ID" "$SPARKLE_FW/Versions/B/Updater.app"
+"${SP_SIGN[@]}" --sign "$SIGN_ID" "$SPARKLE_FW/Versions/B/Autoupdate"
+"${SP_SIGN[@]}" --sign "$SIGN_ID" "$SPARKLE_FW"
+
+# Sign the app (outer) last.
+if [ -n "$DEV_ID" ]; then
+    echo "  signing app with: $DEV_ID (hardened runtime + timestamp)"
     codesign --force --options runtime --timestamp \
         --entitlements "$ENTITLEMENTS" --sign "$DEV_ID" "$BUNDLE"
     SIGN_MODE="Developer ID (notarizable)"
 else
-    echo "  no Developer ID certificate found — ad-hoc signing with hardened runtime"
+    echo "  no Developer ID certificate found — ad-hoc signing app with hardened runtime"
     codesign --force --options runtime \
         --entitlements "$ENTITLEMENTS" --sign - "$BUNDLE"
     SIGN_MODE="ad-hoc + hardened runtime (not notarizable until a cert exists)"
