@@ -91,3 +91,19 @@ else
     echo "      3. Re-run:  NOTARY_PROFILE=thermo-notary \"$SCRIPT_DIR/release.sh\""
     echo "    build.sh auto-detects the certificate; this script then notarizes + staples."
 fi
+
+# 6. Generate the Sparkle appcast (signs the DMG with your EdDSA key from the
+#    login Keychain). Upload the DMG + appcast.xml to the SUFeedURL host.
+SPARKLE_BIN="$SCRIPT_DIR/vendor/Sparkle-2.9.4/bin"
+if [ -x "$SPARKLE_BIN/generate_appcast" ]; then
+    echo ""
+    echo "Generating Sparkle appcast..."
+    "$SPARKLE_BIN/generate_appcast" \
+        --download-url-prefix "https://cdn.batools.online/thermo/" \
+        "$BUILD"
+    echo "  appcast: $BUILD/appcast.xml"
+    echo "  → Publish by uploading $DMG and $BUILD/appcast.xml to"
+    echo "    https://cdn.batools.online/thermo/ (the SUFeedURL host)."
+else
+    echo "Skipping appcast generation (run vendor.sh to fetch Sparkle tools)."
+fi

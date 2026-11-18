@@ -89,6 +89,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // first-run users for consent (both no-ops until a DSN is configured).
         Observability.startIfEnabled()
         Observability.requestConsentIfNeeded()
+
+        // Start the Sparkle updater (background checks per SUEnableAutomaticChecks).
+        _ = UpdaterController.shared
     }
 
     @objc private func onSleep() { sensorManager.suspend() }

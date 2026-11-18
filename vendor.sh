@@ -1,31 +1,50 @@
 #!/bin/bash
 set -euo pipefail
 
-# Fetches the Sentry Cocoa SDK (static xcframework) into ./vendor, pinned to a
-# specific version, and slims it to the macOS slice. The vendor/ directory is
-# git-ignored; build.sh runs this automatically when the framework is missing.
+# Fetches third-party binary dependencies into ./vendor (git-ignored), pinned to
+# specific versions. build.sh runs this automatically when they're missing.
+#   - Sentry Cocoa SDK (static xcframework)  → crash reporting
+#   - Sparkle                                → auto-updates (OTA)
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SENTRY_VERSION="9.20.0"
 VENDOR="$SCRIPT_DIR/vendor"
-SLICE="macos-arm64_arm64e_x86_64"
-FRAMEWORK="$VENDOR/Sentry.xcframework/$SLICE/Sentry.framework"
+mkdir -p "$VENDOR"
 
-if [ -d "$FRAMEWORK" ]; then
+# --- Sentry -----------------------------------------------------------------
+SENTRY_VERSION="9.20.0"
+SENTRY_SLICE="macos-arm64_arm64e_x86_64"
+SENTRY_FW="$VENDOR/Sentry.xcframework/$SENTRY_SLICE/Sentry.framework"
+
+if [ -d "$SENTRY_FW" ]; then
     echo "Sentry $SENTRY_VERSION already vendored."
-    exit 0
+else
+    echo "Fetching Sentry $SENTRY_VERSION (static xcframework)..."
+    TMP="$(mktemp -d)"
+    curl -fSL --max-time 300 -o "$TMP/Sentry.xcframework.zip" \
+        "https://github.com/getsentry/sentry-cocoa/releases/download/${SENTRY_VERSION}/Sentry.xcframework.zip"
+    rm -rf "$VENDOR/Sentry.xcframework"
+    unzip -q "$TMP/Sentry.xcframework.zip" -d "$VENDOR"
+    rm -rf "$TMP"
+    ( cd "$VENDOR/Sentry.xcframework" && rm -rf ios-* tvos-* watchos-* xros-* )
+    echo "Vendored: $SENTRY_FW"
 fi
 
-echo "Fetching Sentry $SENTRY_VERSION (static xcframework)..."
-mkdir -p "$VENDOR"
-TMP="$(mktemp -d)"
-curl -fSL --max-time 300 -o "$TMP/Sentry.xcframework.zip" \
-    "https://github.com/getsentry/sentry-cocoa/releases/download/${SENTRY_VERSION}/Sentry.xcframework.zip"
-rm -rf "$VENDOR/Sentry.xcframework"
-unzip -q "$TMP/Sentry.xcframework.zip" -d "$VENDOR"
-rm -rf "$TMP"
+# --- Sparkle ----------------------------------------------------------------
+SPARKLE_VERSION="2.9.4"
+SPARKLE_DIR="$VENDOR/Sparkle-$SPARKLE_VERSION"
 
-# Keep only the macOS slice (this app is macOS-only)
-( cd "$VENDOR/Sentry.xcframework" && rm -rf ios-* tvos-* watchos-* xros-* )
-
-echo "Vendored: $FRAMEWORK"
+if [ -d "$SPARKLE_DIR/Sparkle.framework" ]; then
+    echo "Sparkle $SPARKLE_VERSION already vendored."
+else
+    echo "Fetching Sparkle $SPARKLE_VERSION..."
+    TMP="$(mktemp -d)"
+    curl -fSL --max-time 300 -o "$TMP/Sparkle.tar.xz" \
+        "https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz"
+    rm -rf "$SPARKLE_DIR"
+    mkdir -p "$SPARKLE_DIR"
+    tar -xJf "$TMP/Sparkle.tar.xz" -C "$SPARKLE_DIR"
+    rm -rf "$TMP"
+    # Slim: keep the framework + the code-signing/appcast tools
+    ( cd "$SPARKLE_DIR" && rm -rf "Sparkle Test App.app" Symbols )
+    echo "Vendored: $SPARKLE_DIR/Sparkle.framework"
+fi
