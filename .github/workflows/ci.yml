@@ -11,11 +11,20 @@ on:
 jobs:
   build:
     name: Build (universal, ad-hoc)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # full history so build.sh's git-derived build number is accurate
+
+      - name: Use latest Xcode
+        # Sentry's SDK is built with a recent Swift toolchain; the runner's
+        # default Xcode can be too old to read its .swiftinterface.
+        run: |
+          latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Selecting $latest"
+          sudo xcode-select -s "$latest"
+          swift --version
 
       - name: Cache vendored frameworks (Sentry, Sparkle)
         uses: actions/cache@v4
