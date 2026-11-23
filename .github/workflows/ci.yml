@@ -1,0 +1,36 @@
+name: CI
+
+# Builds the app on every push and PR to catch compile/link/signing breakage.
+# No secrets required — produces an ad-hoc-signed universal build.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  build:
+    name: Build (universal, ad-hoc)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history so build.sh's git-derived build number is accurate
+
+      - name: Cache vendored frameworks (Sentry, Sparkle)
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: vendor-${{ hashFiles('vendor.sh') }}
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Sanity-check the built app
+        run: |
+          set -euo pipefail
+          lipo -archs build/Thermo.app/Contents/MacOS/Thermo | grep -qw x86_64
+          lipo -archs build/Thermo.app/Contents/MacOS/Thermo | grep -qw arm64
+          codesign --verify --strict --verbose=2 build/Thermo.app
+          test -d build/Thermo.app/Contents/Frameworks/Sparkle.framework
+          test -f build/Thermo.app/Contents/Resources/PrivacyInfo.xcprivacy
