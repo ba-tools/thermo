@@ -27,7 +27,7 @@ SRCS=(
 SENTRY_SLICE="$SCRIPT_DIR/vendor/Sentry.xcframework/macos-arm64_arm64e_x86_64"
 SPARKLE_DIR="$SCRIPT_DIR/vendor/Sparkle-2.9.4"
 if [ ! -d "$SENTRY_SLICE/Sentry.framework" ] || [ ! -d "$SPARKLE_DIR/Sparkle.framework" ]; then
-    "$SCRIPT_DIR/vendor.sh"
+    bash "$SCRIPT_DIR/vendor.sh"
 fi
 
 echo "Building $APP_NAME $VERSION (build $BUILD_NUMBER)..."
