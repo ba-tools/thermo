@@ -98,9 +98,18 @@ SPARKLE_BIN="$SCRIPT_DIR/vendor/Sparkle-2.9.4/bin"
 if [ -x "$SPARKLE_BIN/generate_appcast" ]; then
     echo ""
     echo "Generating Sparkle appcast..."
-    "$SPARKLE_BIN/generate_appcast" \
-        --download-url-prefix "https://cdn.batools.online/thermo/" \
-        "$BUILD"
+    if [ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]; then
+        # CI / non-interactive: read the EdDSA key from the env secret via stdin.
+        echo "$SPARKLE_ED_PRIVATE_KEY" | "$SPARKLE_BIN/generate_appcast" \
+            --ed-key-file - \
+            --download-url-prefix "https://cdn.batools.online/thermo/" \
+            "$BUILD"
+    else
+        # Local: read the key from the login Keychain (one-time "Always Allow").
+        "$SPARKLE_BIN/generate_appcast" \
+            --download-url-prefix "https://cdn.batools.online/thermo/" \
+            "$BUILD"
+    fi
     echo "  appcast: $BUILD/appcast.xml"
     echo "  → Publish by uploading $DMG and $BUILD/appcast.xml to"
     echo "    https://cdn.batools.online/thermo/ (the SUFeedURL host)."

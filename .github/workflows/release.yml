@@ -1,0 +1,103 @@
+name: Release
+
+# Triggered by pushing a version tag (e.g. v0.7.0). Builds a signed, notarized,
+# stapled universal DMG, uploads dSYMs to Sentry, generates the signed Sparkle
+# appcast, and publishes the DMG + appcast.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   APPLE_DEV_ID_CERT_P12_BASE64  base64 of your "Developer ID Application" .p12
+#   APPLE_DEV_ID_CERT_PASSWORD    password for that .p12
+#   APPLE_NOTARY_APPLE_ID         Apple ID email (batool@ideanub.com)
+#   APPLE_NOTARY_TEAM_ID          your Apple Developer Team ID
+#   APPLE_NOTARY_PASSWORD         an app-specific password for notarization
+#   SPARKLE_ED_PRIVATE_KEY        the EdDSA private key (from Keychain Access →
+#                                 export "ed25519" private key, or the string form)
+#   SENTRY_DSN                    (optional) baked into the build
+#   SENTRY_AUTH_TOKEN             (optional) for dSYM upload / symbolication
+#   MINIO_ENDPOINT / MINIO_ACCESS_KEY / MINIO_SECRET_KEY / MINIO_BUCKET
+#                                 (optional) to publish to cdn.batools.online
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  release:
+    name: Build, sign, notarize, publish
+    runs-on: macos-15
+    env:
+      # Surfaced at job level so the optional CDN step's `if:` can read it
+      # (secrets can't be referenced directly in `if:` conditions).
+      MINIO_ENDPOINT: ${{ secrets.MINIO_ENDPOINT }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Use latest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Selecting $latest"
+          sudo xcode-select -s "$latest"
+          swift --version
+
+      - name: Cache vendored frameworks (Sentry, Sparkle)
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: vendor-${{ hashFiles('vendor.sh') }}
+
+      - name: Import Developer ID certificate
+        env:
+          CERT_P12_BASE64: ${{ secrets.APPLE_DEV_ID_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_DEV_ID_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KP="ci-$GITHUB_RUN_ID"
+          security create-keychain -p "$KP" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KP" "$KEYCHAIN"
+          echo "$CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KP" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+
+      - name: Configure build (Sentry DSN)
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: '[ -n "$SENTRY_DSN" ] && printf %s "$SENTRY_DSN" > sentry-dsn.txt || true'
+
+      - name: Build, sign, notarize, DMG, appcast
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: batools-j5
+          SENTRY_PROJECT: thermo
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: ./release.sh
+
+      - name: Publish to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/Thermo-*.dmg
+            build/appcast.xml
+
+      # Publish to the Sparkle feed host so "Check for Updates" works.
+      # Only runs if the MinIO secrets are set.
+      - name: Publish appcast + DMG to CDN (cdn.batools.online)
+        if: ${{ env.MINIO_ENDPOINT != '' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MINIO_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MINIO_SECRET_KEY }}
+          ENDPOINT: ${{ secrets.MINIO_ENDPOINT }}
+          BUCKET: ${{ secrets.MINIO_BUCKET }}
+        run: |
+          set -euo pipefail
+          aws --endpoint-url "$ENDPOINT" s3 cp build/appcast.xml "s3://$BUCKET/thermo/appcast.xml"
+          for dmg in build/Thermo-*.dmg; do
+            aws --endpoint-url "$ENDPOINT" s3 cp "$dmg" "s3://$BUCKET/thermo/$(basename "$dmg")"
+          done
