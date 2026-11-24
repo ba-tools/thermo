@@ -6,7 +6,7 @@ Newest version at the top.
 Version numbers below 1.0 are pre-release. Version 1.0 will be the first
 properly signed, notarized public release.
 
-## [0.6.1] — Release tooling (in testing)
+## [0.6.1] — Release tooling
 
 - Internal only (no change to the app itself): added automated build checks and
   a one-command release pipeline (build → sign → notarize → auto-update feed) so
