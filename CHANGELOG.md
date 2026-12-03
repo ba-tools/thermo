@@ -6,6 +6,17 @@ Newest version at the top.
 Version numbers below 1.0 are pre-release. Version 1.0 will be the first
 properly signed, notarized public release.
 
+## [0.7.0] — Lower power use and clearer tabs
+
+- Fixed Overview and Advanced tab contrast in light mode using the native segmented control.
+- Removed the continuous status-dot animation, including its work after the dashboard closes.
+- The menu bar now reads only die sensors while closed, and skips image/text updates when their displayed values are unchanged.
+- Unresponsive sensors are retried less often, with automatic recovery and rediscovery after wake.
+- Refresh requests are coalesced, and sleep/display/session suspension stops obsolete work.
+- Added an optional Energy Saver setting: at least 10 seconds between polls while closed, on battery, in Low Power Mode, or under thermal pressure.
+- Crash reports no longer run the optional app-hang heartbeat. Hidden dashboard updates and repeated sensor metadata/layout work have been reduced.
+- Preferences and launch-at-login intent migrate from the older `com.mohsin.thermo` installation.
+
 ## [0.6.1] — Release tooling
 
 - Internal only (no change to the app itself): added automated build checks and

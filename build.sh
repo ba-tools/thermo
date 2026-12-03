@@ -14,6 +14,7 @@ MIN_MACOS="13.0"
 SRCS=(
     "$SCRIPT_DIR/TempMonitorApp.swift"
     "$SCRIPT_DIR/SensorManager.swift"
+    "$SCRIPT_DIR/SensorReader.swift"
     "$SCRIPT_DIR/DashboardView.swift"
     "$SCRIPT_DIR/SettingsView.swift"
     "$SCRIPT_DIR/Observability.swift"

@@ -32,6 +32,9 @@ jobs:
           path: vendor
           key: vendor-${{ hashFiles('vendor.sh') }}
 
+      - name: Sensor regression checks
+        run: ./tests/run.sh
+
       - name: Build
         run: ./build.sh
 

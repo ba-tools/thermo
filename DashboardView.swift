@@ -26,22 +26,12 @@ struct DashboardView: View {
     @ObservedObject var sensorManager: SensorManager
     @State private var selectedTab: DashboardTab = .overview
     @State private var showingAbout = false
-    @State private var livenessPulse = false
 
     @AppStorage("tempUnit") private var tempUnit: String = "C"
     @AppStorage("pollingInterval") private var pollingInterval: Double = 3.0
+    @AppStorage("energySaver") private var energySaver = false
     @AppStorage("launchAtLogin") private var launchAtLogin: Bool = false
     @AppStorage("crashReportingEnabled") private var crashReportingEnabled: Bool = false
-
-    private let categoryOrder = ["Die", "Device", "Storage", "Battery", "Calibration", "Other"]
-    private let categoryLabels: [String: String] = [
-        "Die": "CPU / GPU CORES",
-        "Device": "DEVICE",
-        "Storage": "STORAGE",
-        "Battery": "BATTERY",
-        "Calibration": "CALIBRATION",
-        "Other": "OTHER",
-    ]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,35 +43,15 @@ struct DashboardView: View {
             if sensorManager.sensorCount == 0 {
                 emptyState
             } else {
-                HStack(spacing: 2) {
+                Picker("View", selection: $selectedTab) {
                     ForEach(DashboardTab.allCases, id: \.self) { tab in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                selectedTab = tab
-                            }
-                        } label: {
-                            Text(tab.rawValue)
-                                .font(.system(size: 11, weight: .medium))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 5)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .fill(selectedTab == tab
-                                              ? Color.white.opacity(0.08)
-                                              : Color.clear)
-                                )
-                                .foregroundStyle(selectedTab == tab
-                                                 ? .secondary
-                                                 : Color.white.opacity(0.3))
-                        }
-                        .buttonStyle(.plain)
+                        Text(tab.rawValue).tag(tab)
                     }
                 }
-                .padding(2)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color.white.opacity(0.04))
-                )
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .accessibilityIdentifier("dashboard-tabs")
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
 
@@ -104,9 +74,7 @@ struct DashboardView: View {
         .sheet(isPresented: $showingAbout) {
             AboutView()
         }
-        .onChange(of: pollingInterval) { newValue in
-            sensorManager.setUserInterval(newValue)
-        }
+
     }
 
     // MARK: - Header
@@ -137,9 +105,9 @@ struct DashboardView: View {
     private var overviewContent: some View {
         ScrollView {
             VStack(spacing: 10) {
-                summaryBar
+                if sensorManager.snapshot.hasDieReadings { summaryBar }
                 ForEach(sensorManager.overviewReadings) { reading in
-                    OverviewRow(reading: reading)
+                    OverviewRow(reading: reading, tempUnit: tempUnit)
                 }
             }
             .padding(.horizontal, 16)
@@ -150,11 +118,11 @@ struct DashboardView: View {
     private var summaryBar: some View {
         HStack(spacing: 8) {
             SummaryCard(label: "MAX", value: sensorManager.maxDieTemp,
-                        color: tempColor(sensorManager.maxDieTemp))
+                        color: tempColor(sensorManager.maxDieTemp), tempUnit: tempUnit)
             SummaryCard(label: "AVG", value: sensorManager.avgDieTemp,
-                        color: .secondary)
+                        color: .secondary, tempUnit: tempUnit)
             SummaryCard(label: "MIN", value: sensorManager.minDieTemp,
-                        color: .green)
+                        color: .green, tempUnit: tempUnit)
         }
     }
 
@@ -162,15 +130,9 @@ struct DashboardView: View {
 
     private var advancedContent: some View {
         ScrollView {
-            VStack(spacing: 14) {
-                ForEach(categoryOrder, id: \.self) { category in
-                    let items = sensorManager.readings.filter { $0.category == category }
-                    if !items.isEmpty {
-                        CategorySection(
-                            title: categoryLabels[category] ?? category,
-                            readings: items
-                        )
-                    }
+            LazyVStack(spacing: 14) {
+                ForEach(sensorManager.snapshot.sections) { section in
+                    CategorySection(title: section.title, readings: section.readings, tempUnit: tempUnit)
                 }
             }
             .padding(.horizontal, 16)
@@ -210,16 +172,12 @@ struct DashboardView: View {
             Text("·").foregroundStyle(.quaternary)
             Text(timeAgo(sensorManager.lastUpdate))
 
-            // Liveness indicator
+            // Static: a repeating animation continues waking SwiftUI even after
+            // NSPopover closes and its hosting controller is retained.
             Circle()
-                .fill(tempColor(sensorManager.maxDieTemp))
+                .fill(sensorManager.sensorCount > 0 ? Color.teal : Color.secondary)
                 .frame(width: 5, height: 5)
-                .opacity(livenessPulse ? 1.0 : 0.3)
-                .animation(
-                    .easeInOut(duration: 1.2).repeatForever(autoreverses: true),
-                    value: livenessPulse
-                )
-                .onAppear { livenessPulse = true }
+                .accessibilityLabel(sensorManager.sensorCount > 0 ? "Readings available" : "No readings")
 
             Spacer()
 
@@ -236,6 +194,9 @@ struct DashboardView: View {
                     Text("5 seconds").tag(5.0)
                     Text("10 seconds").tag(10.0)
                 }
+
+                Toggle("Energy Saver", isOn: $energySaver)
+                    .help("Refresh at most every 10 seconds while closed, on battery, in Low Power Mode, or under thermal pressure.")
 
                 Toggle("Launch at Login", isOn: launchAtLoginBinding)
 
@@ -292,7 +253,7 @@ struct SummaryCard: View {
     let label: String
     let value: Double
     let color: Color
-    @AppStorage("tempUnit") private var tempUnit: String = "C"
+    let tempUnit: String
 
     var body: some View {
         VStack(spacing: 2) {
@@ -313,7 +274,7 @@ struct SummaryCard: View {
 
 struct OverviewRow: View {
     let reading: OverviewReading
-    @AppStorage("tempUnit") private var tempUnit: String = "C"
+    let tempUnit: String
 
     private var statusText: String {
         if reading.maxTemp >= 95 { return "Hot" }
@@ -369,6 +330,7 @@ struct OverviewRow: View {
 struct CategorySection: View {
     let title: String
     let readings: [SensorReading]
+    let tempUnit: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -379,9 +341,9 @@ struct CategorySection: View {
                 .padding(.leading, 4)
 
             VStack(spacing: 0) {
-                ForEach(Array(readings.enumerated()), id: \.element.id) { idx, reading in
-                    SensorRow(reading: reading)
-                    if idx < readings.count - 1 {
+                ForEach(readings) { reading in
+                    SensorRow(reading: reading, tempUnit: tempUnit)
+                    if reading.id != readings.last?.id {
                         Color(.separatorColor).opacity(0.5)
                             .frame(height: 0.5)
                             .padding(.leading, 10)
@@ -397,7 +359,7 @@ struct CategorySection: View {
 
 struct SensorRow: View {
     let reading: SensorReading
-    @AppStorage("tempUnit") private var tempUnit: String = "C"
+    let tempUnit: String
 
     var body: some View {
         HStack(spacing: 8) {
@@ -458,6 +420,7 @@ func tempColor(_ t: Double) -> Color {
 }
 
 func timeAgo(_ date: Date) -> String {
+    guard date != .distantPast else { return "Waiting for readings" }
     let seconds = max(0, Int(-date.timeIntervalSinceNow))
     if seconds < 5 { return "just now" }
     if seconds < 60 { return "\(seconds)s ago" }

@@ -36,6 +36,9 @@ enum Observability {
             options.releaseName = "thermo@\(appVersion)"
             options.environment = "production"
             options.sendDefaultPii = false
+            // Crash capture does not need a periodic main-thread hang heartbeat.
+            options.enableAppHangTracking = false
+            options.enableAutoPerformanceTracing = false
         }
         thermoLog.info("Crash reporting started")
     }
