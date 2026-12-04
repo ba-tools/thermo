@@ -6,6 +6,11 @@ Newest version at the top.
 Version numbers below 1.0 are pre-release. Version 1.0 will be the first
 properly signed, notarized public release.
 
+## [1.0.0] — Release candidate (unreleased)
+
+- First public release candidate of the menu bar monitor and sensor dashboard from 0.7.0.
+- Added installation and source-build instructions and the MIT licence.
+
 ## [0.7.0] — Lower power use and clearer tabs
 
 - Fixed Overview and Advanced tab contrast in light mode using the native segmented control.
@@ -41,7 +46,7 @@ properly signed, notarized public release.
 
 ## [0.4.0] — Ready-to-sign release build
 
-- Now runs on both Intel and Apple Silicon Macs (a single universal app).
+- The app now builds for both Intel and Apple silicon in a single universal binary. Sensor availability depends on the Mac.
 - Built with Apple's security hardening turned on, as required for a trusted,
   notarized release.
 - Includes a privacy label declaring the app collects no data and doesn't
