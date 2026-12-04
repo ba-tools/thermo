@@ -3,14 +3,14 @@
 All notable changes to Thermo, written for everyone (not just developers).
 Newest version at the top.
 
-Version numbers below 1.0 are pre-release. Version 1.0 will be the first
+Version numbers below 1.0 are pre-release. Version 1.0.0 is the first
 public direct download.
 
-## [1.0.0] — Release candidate (unreleased)
+## [1.0.0](https://github.com/ba-tools/thermo/releases/tag/v1.0.0) — 2026-12-04
 
 - Downloads and automatic updates use GitHub Releases.
 - About includes the project links and offline MIT license. Launch at Login now reports the macOS registration state and any error.
-- First public release candidate of the menu bar monitor and sensor dashboard from 0.7.0.
+- First public release of the menu bar monitor and sensor dashboard.
 - Added installation and source-build instructions and the MIT licence.
 
 ## [0.7.0] — Lower power use and clearer tabs
