@@ -10,7 +10,7 @@ Thermo targets macOS 13 Ventura or later and builds as a universal app for Apple
 
 ## Install
 
-Once published, the Thermo DMG will be available through the [BA Tools website](https://batools.org/apps/thermo) and [GitHub Releases](https://github.com/ba-tools/thermo/releases). Open it, drag Thermo to Applications, eject the disk image and launch Thermo from Applications. Look for the temperature in the menu bar. Thermo has no Dock icon. Choose **Check for Updates…** in the gear menu to get updates from GitHub Releases.
+[Download the latest Thermo DMG](https://github.com/ba-tools/thermo/releases/latest/download/Thermo.dmg). Open it, drag Thermo to Applications, eject the disk image and launch Thermo from Applications. Look for the temperature in the menu bar. Thermo has no Dock icon. Choose **Check for Updates…** in the gear menu to get updates from GitHub Releases.
 
 The direct download is ad-hoc signed and has no Apple notarization ticket. If macOS blocks first launch, check that you downloaded Thermo from its official release. For an app you trust, Apple describes the per-app **Open Anyway** option in [its Gatekeeper guide](https://support.apple.com/en-us/102445).
 
