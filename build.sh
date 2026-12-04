@@ -82,6 +82,13 @@ mkdir -p "$BUNDLE/Contents/MacOS"
 mkdir -p "$BUNDLE/Contents/Resources"
 cp "$BUILD/$BINARY" "$BUNDLE/Contents/MacOS/"
 cp "$SCRIPT_DIR/Info.plist" "$BUNDLE/Contents/"
+cp "$SCRIPT_DIR/LICENSE" "$BUNDLE/Contents/Resources/"
+mkdir -p "$BUNDLE/Contents/Resources/ThirdPartyNotices"
+cp "$SCRIPT_DIR/ThirdPartyNotices/Sentry-LICENSE.md" "$BUNDLE/Contents/Resources/ThirdPartyNotices/"
+cp "$SPARKLE_DIR/LICENSE" "$BUNDLE/Contents/Resources/ThirdPartyNotices/Sparkle-LICENSE"
+# Sentry is linked statically, so its framework resources are not copied with it.
+mkdir -p "$BUNDLE/Contents/Resources/Sentry.bundle"
+cp "$SENTRY_SLICE/Sentry.framework/Resources/PrivacyInfo.xcprivacy" "$BUNDLE/Contents/Resources/Sentry.bundle/"
 cp "$SCRIPT_DIR/Thermo.icns" "$BUNDLE/Contents/Resources/"
 cp "$SCRIPT_DIR/PrivacyInfo.xcprivacy" "$BUNDLE/Contents/Resources/"
 
@@ -130,7 +137,7 @@ cp -R "$SPARKLE_DIR/Sparkle.framework" "$BUNDLE/Contents/Frameworks/"
 SPARKLE_FW="$BUNDLE/Contents/Frameworks/Sparkle.framework"
 SP_SIGN=(codesign --force --options runtime)
 [ -n "$DEV_ID" ] && SP_SIGN+=(--timestamp)
-"${SP_SIGN[@]}" --sign "$SIGN_ID" "$SPARKLE_FW/Versions/B/XPCServices/Downloader.xpc"
+"${SP_SIGN[@]}" --sign "$SIGN_ID" --preserve-metadata=entitlements "$SPARKLE_FW/Versions/B/XPCServices/Downloader.xpc"
 "${SP_SIGN[@]}" --sign "$SIGN_ID" "$SPARKLE_FW/Versions/B/XPCServices/Installer.xpc"
 "${SP_SIGN[@]}" --sign "$SIGN_ID" "$SPARKLE_FW/Versions/B/Updater.app"
 "${SP_SIGN[@]}" --sign "$SIGN_ID" "$SPARKLE_FW/Versions/B/Autoupdate"

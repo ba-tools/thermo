@@ -21,6 +21,9 @@ on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: write
+
 jobs:
   release:
     name: Build, sign, notarize, publish
@@ -40,6 +43,11 @@ jobs:
           echo "Selecting $latest"
           sudo xcode-select -s "$latest"
           swift --version
+
+      - name: Check release tag and sensor regressions
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+          ./tests/run.sh
 
       - name: Cache vendored frameworks (Sentry, Sparkle)
         uses: actions/cache@v4
@@ -77,7 +85,13 @@ jobs:
           SENTRY_ORG: batools-j5
           SENTRY_PROJECT: thermo
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
-        run: ./release.sh
+        run: |
+          ./release.sh
+          xcrun stapler validate build/Thermo.app
+          xcrun stapler validate "build/Thermo-$(cat VERSION).dmg"
+          spctl -a -t open --context context:primary-signature "build/Thermo-$(cat VERSION).dmg"
+          spctl -a -t execute build/Thermo.app
+          test -s build/appcast.xml
 
       - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -97,7 +111,7 @@ jobs:
           BUCKET: ${{ secrets.MINIO_BUCKET }}
         run: |
           set -euo pipefail
-          aws --endpoint-url "$ENDPOINT" s3 cp build/appcast.xml "s3://$BUCKET/thermo/appcast.xml"
           for dmg in build/Thermo-*.dmg; do
             aws --endpoint-url "$ENDPOINT" s3 cp "$dmg" "s3://$BUCKET/thermo/$(basename "$dmg")"
           done
+          aws --endpoint-url "$ENDPOINT" s3 cp build/appcast.xml "s3://$BUCKET/thermo/appcast.xml"

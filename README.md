@@ -1,0 +1,33 @@
+# Thermo
+
+Thermo shows the hottest available CPU or GPU die reading in your Mac’s menu bar. Click the temperature to open the dashboard. Overview summarizes temperatures by component. Advanced lists the individual sensors that macOS exposes, which can include the processor, graphics, battery and storage. The gear menu controls units, refresh rate, Energy Saver and launch at login.
+
+![Thermo’s Overview dashboard showing CPU/GPU, storage and battery temperatures on an M4 Pro MacBook Pro.](docs/images/thermo-dashboard.png)
+
+## Requirements
+
+Thermo targets macOS 13 Ventura or later and builds as a universal app for Apple silicon and Intel. Live sensor readings have been verified on an M4 Pro MacBook Pro. Intel sensor readings are unverified. Thermo uses undocumented IOKit interfaces, so the available readings can vary with the hardware and macOS version. A dash in the menu bar means no die temperature is available.
+
+## Install
+
+Once published, the Thermo DMG will be available through the [BA Tools website](https://batools.org/apps/thermo) and [GitHub Releases](https://github.com/ba-tools/thermo/releases). Open it, drag Thermo to Applications, eject the disk image and launch Thermo from Applications. Look for the temperature in the menu bar. Thermo has no Dock icon. The gear menu includes **Check for Updates…**.
+
+## Build from source
+
+Use a Mac with full Xcode installed and selected as the active developer directory. This build was tested with Xcode 27.2. The first build needs an internet connection to fetch the pinned Sentry and Sparkle frameworks.
+
+```sh
+git clone https://github.com/ba-tools/thermo.git
+cd thermo
+./tests/run.sh
+./build.sh
+open build/Thermo.app
+```
+
+The build script replaces the contents of `build/`. With no Developer ID Application identity installed, it signs the app ad hoc for local use. Source builds leave crash reporting inactive unless the builder supplies a Sentry DSN. In configured builds, sending crash reports requires opt-in.
+
+See the [test instructions](tests/README.md) for the dashboard checks and the [release guide](RELEASING.md) for DMG packaging, notarization and signed updates.
+
+## Licence
+
+Thermo is available under the [MIT License](LICENSE). Copyright © 2026 BA Tools.

@@ -57,7 +57,10 @@ CAN_NOTARIZE=0
 # 3. Notarize + staple the app (before packaging)
 if [ "$CAN_NOTARIZE" = "1" ]; then
     echo "Notarizing app bundle..."
-    notarize "$BUNDLE"
+    # notarytool accepts a ZIP, flat package or DMG as its submission.
+    ditto -c -k --keepParent "$BUNDLE" "$BUILD/Thermo-notary.zip"
+    notarize "$BUILD/Thermo-notary.zip"
+    rm "$BUILD/Thermo-notary.zip"
     xcrun stapler staple "$BUNDLE"
 fi
 
@@ -74,6 +77,8 @@ rm -rf "$STAGING"
 # 5. Notarize + staple the DMG so the download itself passes Gatekeeper
 if [ "$CAN_NOTARIZE" = "1" ]; then
     echo "Notarizing DMG..."
+    DEV_ID="$(codesign -dv --verbose=4 "$BUNDLE" 2>&1 | sed -n 's/^Authority=\(Developer ID Application: .*\)/\1/p')"
+    codesign --sign "$DEV_ID" --timestamp --identifier org.batools.thermo.dmg "$DMG"
     notarize "$DMG"
     xcrun stapler staple "$DMG"
     echo ""
@@ -87,7 +92,7 @@ else
     echo "      1. Install a 'Developer ID Application' certificate in your keychain."
     echo "      2. Store notarization credentials once:"
     echo "           xcrun notarytool store-credentials thermo-notary \\"
-    echo "             --apple-id you@example.com --team-id <TEAMID> --password <app-specific-password>"
+    echo "             --apple-id <apple-id> --team-id <TEAMID> --password <app-specific-password>"
     echo "      3. Re-run:  NOTARY_PROFILE=thermo-notary \"$SCRIPT_DIR/release.sh\""
     echo "    build.sh auto-detects the certificate; this script then notarizes + staples."
 fi
@@ -110,6 +115,7 @@ if [ -x "$SPARKLE_BIN/generate_appcast" ]; then
             --download-url-prefix "https://cdn.batools.online/thermo/" \
             "$BUILD"
     fi
+    swift "$SCRIPT_DIR/tests/verify-update.swift" "$BUILD"
     echo "  appcast: $BUILD/appcast.xml"
     echo "  → Publish by uploading $DMG and $BUILD/appcast.xml to"
     echo "    https://cdn.batools.online/thermo/ (the SUFeedURL host)."
