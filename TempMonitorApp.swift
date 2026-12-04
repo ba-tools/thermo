@@ -48,7 +48,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             do { try SMAppService.mainApp.register() }
             catch { thermoLog.error("Could not restore launch at login: \(error.localizedDescription)") }
         }
-        UserDefaults.standard.set(SMAppService.mainApp.status == .enabled, forKey: "launchAtLogin")
         cachedUnit = UserDefaults.standard.string(forKey: "tempUnit") ?? "C"
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)

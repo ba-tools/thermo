@@ -4,10 +4,11 @@ All notable changes to Thermo, written for everyone (not just developers).
 Newest version at the top.
 
 Version numbers below 1.0 are pre-release. Version 1.0 will be the first
-properly signed, notarized public release.
+public direct download.
 
 ## [1.0.0] — Release candidate (unreleased)
 
+- About includes the project links and offline MIT license. Launch at Login now reports the macOS registration state and any error.
 - First public release candidate of the menu bar monitor and sensor dashboard from 0.7.0.
 - Added installation and source-build instructions and the MIT licence.
 

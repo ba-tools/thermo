@@ -30,7 +30,8 @@ struct DashboardView: View {
     @AppStorage("tempUnit") private var tempUnit: String = "C"
     @AppStorage("pollingInterval") private var pollingInterval: Double = 3.0
     @AppStorage("energySaver") private var energySaver = false
-    @AppStorage("launchAtLogin") private var launchAtLogin: Bool = false
+    @State private var loginStatus = SMAppService.mainApp.status
+    @State private var loginError: String?
     @AppStorage("crashReportingEnabled") private var crashReportingEnabled: Bool = false
 
     var body: some View {
@@ -71,6 +72,14 @@ struct DashboardView: View {
                 .padding(.vertical, 8)
         }
         .background(.clear)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            loginStatus = SMAppService.mainApp.status
+        }
+        .alert("Launch at Login", isPresented: Binding(get: { loginError != nil }, set: { if !$0 { loginError = nil } })) {
+            Button("OK") { loginError = nil }
+        } message: {
+            Text(loginError ?? "")
+        }
         .sheet(isPresented: $showingAbout) {
             AboutView()
         }
@@ -199,6 +208,9 @@ struct DashboardView: View {
                     .help("Refresh at most every 10 seconds while closed, on battery, in Low Power Mode, or under thermal pressure.")
 
                 Toggle("Launch at Login", isOn: launchAtLoginBinding)
+                if loginStatus == .requiresApproval {
+                    Button("Approve in Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                }
 
                 if Observability.isConfigured {
                     Toggle("Send Crash Reports", isOn: crashReportingBinding)
@@ -227,13 +239,19 @@ struct DashboardView: View {
 
     private var launchAtLoginBinding: Binding<Bool> {
         Binding(
-            get: { launchAtLogin },
-            set: { newValue in
-                launchAtLogin = newValue
-                if newValue {
-                    try? SMAppService.mainApp.register()
-                } else {
-                    try? SMAppService.mainApp.unregister()
+            get: { loginStatus == .enabled },
+            set: { enable in
+                let service = SMAppService.mainApp
+                defer { loginStatus = service.status }
+                do {
+                    if enable {
+                        if service.status != .requiresApproval { try service.register() }
+                        if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+                    } else {
+                        try service.unregister()
+                    }
+                } catch {
+                    loginError = error.localizedDescription
                 }
             }
         )

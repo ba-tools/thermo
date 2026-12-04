@@ -86,15 +86,7 @@ if [ "$CAN_NOTARIZE" = "1" ]; then
 else
     echo ""
     echo "⚠️  DMG built but NOT notarized: $DMG"
-    echo "    It runs on this Mac, but Gatekeeper will block it on other Macs."
-    echo ""
-    echo "    To ship a real release you need your Apple Developer account. Then:"
-    echo "      1. Install a 'Developer ID Application' certificate in your keychain."
-    echo "      2. Store notarization credentials once:"
-    echo "           xcrun notarytool store-credentials thermo-notary \\"
-    echo "             --apple-id <apple-id> --team-id <TEAMID> --password <app-specific-password>"
-    echo "      3. Re-run:  NOTARY_PROFILE=thermo-notary \"$SCRIPT_DIR/release.sh\""
-    echo "    build.sh auto-detects the certificate; this script then notarizes + staples."
+    echo "    This direct download is ad-hoc signed. Gatekeeper requires first-launch approval."
 fi
 
 # 6. Generate the Sparkle appcast (signs the DMG with your EdDSA key from the
@@ -120,5 +112,6 @@ if [ -x "$SPARKLE_BIN/generate_appcast" ]; then
     echo "  → Publish by uploading $DMG and $BUILD/appcast.xml to"
     echo "    https://cdn.batools.online/thermo/ (the SUFeedURL host)."
 else
-    echo "Skipping appcast generation (run vendor.sh to fetch Sparkle tools)."
+    echo "Missing Sparkle appcast generator. Run vendor.sh before releasing." >&2
+    exit 1
 fi
