@@ -1,26 +1,37 @@
 # Releasing Thermo
 
-Thermo ships exclusively as a direct download. Publish the versioned DMG on GitHub Releases and link that same asset from the BA Tools Thermo page. The website can use the stable GitHub asset name `Thermo.dmg`. The app is ad-hoc signed and Sparkle signs updates using its own EdDSA key.
+GitHub Releases hosts the installer and Sparkle update feed. The BA Tools website can keep one Download URL across versions, `https://github.com/ba-tools/thermo/releases/latest/download/Thermo.dmg`. Thermo reads `appcast.xml` from the same latest release. Each entry points to a DMG on a specific version tag so the downloaded bytes match its signature.
 
-`VERSION` sets the marketing version. The number of commits in the current history sets the Sparkle build number. Prepare the final commit before cutting a public build. Use a full checkout and confirm its build number exceeds the previous public build.
+## Prepare and test a candidate
 
-## Local release candidate
+Set the marketing version in `VERSION`. The number of commits in the current history sets the Sparkle build number. Use a full checkout and build from the final commit. Confirm its build number exceeds the previous public build.
 
-Run `./tests/run.sh` and, in a logged-in Mac session, `./tests/verify-ui.sh`. Then run `./release.sh`. It rebuilds the universal app, replaces `build/` and creates `build/Thermo-<version>.dmg`. For a local smoke test, mount the DMG, copy Thermo to an Applications folder, eject the image and open that copy. Test the menu bar temperature and both dashboard tabs.
+Run `./tests/run.sh` and, in a logged-in Mac session, `./tests/verify-ui.sh`. Run `./release.sh` on the signing Mac. It replaces `build/`, builds the universal app and signs its update with the Keychain key matching `SUPublicEDKey`. It verifies the signature, version and GitHub URLs and produces three release assets:
 
-Use the existing Sparkle key corresponding to `SUPublicEDKey` in Info.plist. The local generator reads the key from Keychain. Confirm that the script verifies the finished DMG against its appcast. On a separate Mac, test opening the downloaded app through Finder with Gatekeeper enabled.
+- `Thermo-<version>.dmg` is the signed download named in the feed.
+- `Thermo.dmg` is the same installer under the website's permanent filename.
+- `appcast.xml` tells Sparkle which build is available and provides its signature.
 
-## Publication
+For a smoke test, mount the DMG, copy Thermo to Applications, eject the image and launch the installed copy. Test the menu bar temperature and both dashboard tabs. The app ships ad-hoc signed. The README covers first-launch approval.
 
-A push of a matching `v<VERSION>` tag starts the public release workflow. It builds from that commit, publishes the DMG and appcast as GitHub Release assets and, when CDN credentials are configured, uploads the same DMG followed by the appcast to the feed host. Ordinary branch pushes and pull requests run build checks.
+## Publish a locally signed build
 
-Required repository or organization secrets for CI:
+After release approval, push the tested commit to main. Create and push its matching tag. From that checkout, publish the three verified files together:
 
-- `SPARKLE_ED_PRIVATE_KEY` for update signatures.
+```sh
+version="$(cat VERSION)"
+git tag "v$version" HEAD
+git push origin "refs/tags/v$version"
+gh release create "v$version" --verify-tag --latest --title "Thermo $version" \
+  --generate-notes "build/Thermo-$version.dmg" build/Thermo.dmg build/appcast.xml
+```
 
-Optional secrets:
+This path keeps the private signing key on the Mac. With no signing secret configured, tag CI checks the tag and runs sensor tests. It leaves asset publication to the command above.
 
-- `SENTRY_DSN` to enable the crash-reporting opt-in. `SENTRY_AUTH_TOKEN` enables symbol upload when the release environment has `sentry-cli` installed.
-- `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` and `MINIO_BUCKET` for CDN upload. For a manual upload, place the DMG and then the appcast under the public `https://cdn.batools.online/thermo/` prefix.
+## Publish with automated signing
 
-After publication, fetch the versioned DMG and `https://cdn.batools.online/thermo/appcast.xml` anonymously. Test the downloaded app on a clean Mac with Gatekeeper enabled. From a build with a smaller build number and the same update key, use **Check for Updates…** and verify that the new build launches.
+To have GitHub build and publish instead, configure the Actions secret `SPARKLE_ED_PRIVATE_KEY` with the existing matching key. Pushing a matching version tag then runs the release workflow and publishes the three assets. Use only one publication method per release. Optional `SENTRY_DSN` enables the crash-reporting opt-in and `SENTRY_AUTH_TOKEN` enables symbol upload if the runner has `sentry-cli`.
+
+## Verify the public download
+
+Fetch the stable Download URL and the latest appcast anonymously. Follow the versioned DMG link in the feed and compare the downloaded bytes with the signed candidate. Open a fresh download through Finder with Gatekeeper enabled. From an older build configured for the GitHub feed, choose **Check for Updates…**, install the update and confirm that the new build launches. Pre-release installations configured for the former feed need one manual install.

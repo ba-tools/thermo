@@ -8,6 +8,7 @@ public direct download.
 
 ## [1.0.0] — Release candidate (unreleased)
 
+- Downloads and automatic updates use GitHub Releases.
 - About includes the project links and offline MIT license. Launch at Login now reports the macOS registration state and any error.
 - First public release candidate of the menu bar monitor and sensor dashboard from 0.7.0.
 - Added installation and source-build instructions and the MIT licence.
