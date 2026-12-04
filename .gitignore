@@ -1,5 +1,21 @@
+# Build products and downloaded dependencies
 build/
-*.o
-.DS_Store
 vendor/
+*.o
+/release-candidate/
+
+# Private planning and review documents
+/PLAN.md
+/PERFORMANCE_REVIEW.md
+
+# Local credentials and signing material
 sentry-dsn.txt
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.keychain-db
+
+# Finder metadata
+.DS_Store
