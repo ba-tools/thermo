@@ -19,10 +19,11 @@ guard let info = app?.infoDictionary,
       let build = info["CFBundleVersion"] as? String,
       let minimum = info["LSMinimumSystemVersion"] as? String,
       let key = info["SUPublicEDKey"] as? String, let keyBytes = Data(base64Encoded: key),
-      let feed = info["SUFeedURL"] as? String, let url = URL(string: feed) else {
+      let feed = info["SUFeedURL"] as? String else {
     fail("incomplete bundle metadata")
 }
-require(url.scheme == "https" && url.lastPathComponent == "appcast.xml", "expected an HTTPS appcast URL")
+let releases = "https://github.com/ba-tools/thermo/releases"
+require(feed == "\(releases)/latest/download/appcast.xml", "expected the latest GitHub Release appcast")
 require(info["SUEnableAutomaticChecks"] as? Bool == true, "automatic checks disabled")
 let xml = try XMLDocument(contentsOf: directory.appendingPathComponent("appcast.xml"))
 let namespace = "http://www.andymatuschak.org/xml-namespaces/sparkle"
@@ -36,8 +37,8 @@ guard let item, let enclosure = item.elements(forName: "enclosure").first,
 require(item.elements(forLocalName: "shortVersionString", uri: namespace).first?.stringValue == version, "marketing version mismatch")
 require(item.elements(forLocalName: "minimumSystemVersion", uri: namespace).first?.stringValue == minimum, "macOS requirement mismatch")
 let filename = "Thermo-\(version).dmg"
-let download = url.deletingLastPathComponent().appendingPathComponent(filename)
-require(enclosure.attribute(forName: "url")?.stringValue == download.absoluteString, "DMG URL mismatch")
+let download = "\(releases)/download/v\(version)/\(filename)"
+require(enclosure.attribute(forName: "url")?.stringValue == download, "DMG URL mismatch")
 let dmg = try Data(contentsOf: directory.appendingPathComponent(filename), options: .mappedIfSafe)
 require(enclosure.attribute(forName: "length")?.stringValue == String(dmg.count), "DMG size mismatch")
 let publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: keyBytes)

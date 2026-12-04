@@ -92,6 +92,7 @@ fi
 # 6. Generate the Sparkle appcast (signs the DMG with your EdDSA key from the
 #    login Keychain). Upload the DMG + appcast.xml to the SUFeedURL host.
 SPARKLE_BIN="$SCRIPT_DIR/vendor/Sparkle-2.9.4/bin"
+DOWNLOAD_PREFIX="https://github.com/ba-tools/thermo/releases/download/v${VERSION}/"
 if [ -x "$SPARKLE_BIN/generate_appcast" ]; then
     echo ""
     echo "Generating Sparkle appcast..."
@@ -99,18 +100,17 @@ if [ -x "$SPARKLE_BIN/generate_appcast" ]; then
         # CI / non-interactive: read the EdDSA key from the env secret via stdin.
         echo "$SPARKLE_ED_PRIVATE_KEY" | "$SPARKLE_BIN/generate_appcast" \
             --ed-key-file - \
-            --download-url-prefix "https://cdn.batools.online/thermo/" \
+            --download-url-prefix "$DOWNLOAD_PREFIX" \
             "$BUILD"
     else
         # Local: read the key from the login Keychain (one-time "Always Allow").
         "$SPARKLE_BIN/generate_appcast" \
-            --download-url-prefix "https://cdn.batools.online/thermo/" \
+            --download-url-prefix "$DOWNLOAD_PREFIX" \
             "$BUILD"
     fi
     swift "$SCRIPT_DIR/tests/verify-update.swift" "$BUILD"
-    echo "  appcast: $BUILD/appcast.xml"
-    echo "  → Publish by uploading $DMG and $BUILD/appcast.xml to"
-    echo "    https://cdn.batools.online/thermo/ (the SUFeedURL host)."
+    cp "$DMG" "$BUILD/$APP_NAME.dmg"
+    echo "  GitHub Release assets: $DMG, $BUILD/$APP_NAME.dmg, $BUILD/appcast.xml"
 else
     echo "Missing Sparkle appcast generator. Run vendor.sh before releasing." >&2
     exit 1

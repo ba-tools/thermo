@@ -1,6 +1,6 @@
 name: Release
 
-# A matching version tag publishes the ad-hoc app and Sparkle-signed update.
+# A matching version tag checks the build and publishes when CI signing is configured.
 
 on:
   push:
@@ -13,10 +13,6 @@ jobs:
   release:
     name: Package and publish direct download
     runs-on: macos-15
-    env:
-      # Surfaced at job level so the optional CDN step's `if:` can read it
-      # (secrets can't be referenced directly in `if:` conditions).
-      MINIO_ENDPOINT: ${{ secrets.MINIO_ENDPOINT }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,7 +41,18 @@ jobs:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: '[ -n "$SENTRY_DSN" ] && printf %s "$SENTRY_DSN" > sentry-dsn.txt || true'
 
+      - name: Select release signing method
+        id: signing
+        env:
+          HAS_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY != '' && 'yes' || 'no' }}
+        run: |
+          echo "automated=$HAS_KEY" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_KEY" != "yes" ]; then
+            echo "::notice::Publish the three locally signed assets using RELEASING.md."
+          fi
+
       - name: Package and verify the Sparkle update
+        if: steps.signing.outputs.automated == 'yes'
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: batools-j5
@@ -54,28 +61,14 @@ jobs:
         run: |
           ./release.sh
           codesign --verify --deep --strict build/Thermo.app
-          cp "build/Thermo-$(cat VERSION).dmg" build/Thermo.dmg
 
       - name: Publish to GitHub Release
+        if: steps.signing.outputs.automated == 'yes'
         uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: true
+          make_latest: true
           files: |
             build/Thermo.dmg
             build/Thermo-*.dmg
             build/appcast.xml
-
-      # Publish to the Sparkle feed host so "Check for Updates" works.
-      # Only runs if the MinIO secrets are set.
-      - name: Publish appcast + DMG to CDN (cdn.batools.online)
-        if: ${{ env.MINIO_ENDPOINT != '' }}
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.MINIO_ACCESS_KEY }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.MINIO_SECRET_KEY }}
-          ENDPOINT: ${{ secrets.MINIO_ENDPOINT }}
-          BUCKET: ${{ secrets.MINIO_BUCKET }}
-        run: |
-          set -euo pipefail
-          for dmg in build/Thermo-*.dmg; do
-            aws --endpoint-url "$ENDPOINT" s3 cp "$dmg" "s3://$BUCKET/thermo/$(basename "$dmg")"
-          done
-          aws --endpoint-url "$ENDPOINT" s3 cp build/appcast.xml "s3://$BUCKET/thermo/appcast.xml"
