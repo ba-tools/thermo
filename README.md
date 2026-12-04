@@ -12,6 +12,8 @@ Thermo targets macOS 13 Ventura or later and builds as a universal app for Apple
 
 Once published, the Thermo DMG will be available through the [BA Tools website](https://batools.org/apps/thermo) and [GitHub Releases](https://github.com/ba-tools/thermo/releases). Open it, drag Thermo to Applications, eject the disk image and launch Thermo from Applications. Look for the temperature in the menu bar. Thermo has no Dock icon. The gear menu includes **Check for Updates…**.
 
+The direct download is ad-hoc signed and has no Apple notarization ticket. If macOS blocks first launch, check that you downloaded Thermo from its official release. For an app you trust, Apple describes the per-app **Open Anyway** option in [its Gatekeeper guide](https://support.apple.com/en-us/102445).
+
 ## Build from source
 
 Use a Mac with full Xcode installed and selected as the active developer directory. This build was tested with Xcode 27.2. The first build needs an internet connection to fetch the pinned Sentry and Sparkle frameworks.
@@ -26,7 +28,7 @@ open build/Thermo.app
 
 The build script replaces the contents of `build/`. With no Developer ID Application identity installed, it signs the app ad hoc for local use. Source builds leave crash reporting inactive unless the builder supplies a Sentry DSN. In configured builds, sending crash reports requires opt-in.
 
-See the [test instructions](tests/README.md) for the dashboard checks and the [release guide](RELEASING.md) for DMG packaging, notarization and signed updates.
+See the [test instructions](tests/README.md) for the dashboard checks and the [release guide](RELEASING.md) for DMG packaging and signed updates.
 
 ## Licence
 
