@@ -1,5 +1,7 @@
 # Thermo
 
+by [BA Tools](https://batools.org/)
+
 Thermo shows the hottest available CPU or GPU die reading in your Mac’s menu bar. Click the temperature to open the dashboard. Overview summarizes temperatures by component. Advanced lists the individual sensors that macOS exposes, which can include the processor, graphics, battery and storage. The gear menu controls units, refresh rate, Energy Saver and launch at login.
 
 ![Thermo’s Overview dashboard showing CPU/GPU, storage and battery temperatures on an M4 Pro MacBook Pro.](docs/images/thermo-dashboard.png)
@@ -29,6 +31,10 @@ open build/Thermo.app
 The build script replaces the contents of `build/`. With no Developer ID Application identity installed, it signs the app ad hoc for local use. Source builds leave crash reporting inactive unless the builder supplies a Sentry DSN. In configured builds, sending crash reports requires opt-in.
 
 See the [test instructions](tests/README.md) for the dashboard checks and the [release guide](RELEASING.md) for DMG packaging and signed updates.
+
+## Help and contributing
+
+Found a bug or have an idea? See [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Licence
 

@@ -8,12 +8,15 @@ on:
     branches: ["**"]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build (universal, ad-hoc)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # full history so build.sh's git-derived build number is accurate
 
@@ -27,7 +30,7 @@ jobs:
           swift --version
 
       - name: Cache vendored frameworks (Sentry, Sparkle)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vendor
           key: vendor-${{ hashFiles('vendor.sh') }}
