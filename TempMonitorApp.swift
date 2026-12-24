@@ -159,6 +159,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 .baselineOffset: -0.5,
             ])
         }
+        button.toolTip = presentation.tooltip
         previousPresentation = presentation
     }
 
