@@ -129,6 +129,10 @@ struct SensorTests {
                StatusPresentation(reading: MenuBarReading(maxDieTemp: 50.1), unit: "C"), "icon band changes remain visible")
         expect(StatusPresentation(reading: MenuBarReading(maxDieTemp: 50), unit: "F").title == " 122°", "Fahrenheit conversion")
         expect(StatusPresentation(reading: .empty, unit: "F").title == " --", "missing die temperature stays unavailable")
+        let sample = MenuBarReading(maxDieTemp: 50.1)
+        expect(StatusPresentation(reading: sample, unit: "C").tooltip == "50°C is the hottest available CPU or GPU die temperature.", "Celsius tooltip")
+        expect(StatusPresentation(reading: sample, unit: "F").tooltip == "122°F is the hottest available CPU or GPU die temperature.", "Fahrenheit tooltip")
+        expect(StatusPresentation(reading: .empty, unit: "C").tooltip == "No CPU or GPU die temperature is available.", "missing reading tooltip")
         print("PASS interval validation, energy policy, and status presentation")
     }
 

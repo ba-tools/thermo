@@ -6,6 +6,10 @@ Newest version at the top.
 Version numbers below 1.0 are pre-release. Version 1.0.0 is the first
 public direct download.
 
+## [1.0.1](https://github.com/ba-tools/thermo/releases/tag/v1.0.1) · 2026-12-24
+
+- Hover over the menu bar temperature to see what it measures in Celsius or Fahrenheit, or to check if no reading is available.
+
 ## [1.0.0](https://github.com/ba-tools/thermo/releases/tag/v1.0.0) — 2026-12-04
 
 - Downloads and automatic updates use GitHub Releases.

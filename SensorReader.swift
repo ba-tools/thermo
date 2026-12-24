@@ -357,6 +357,7 @@ final class SensorReader: @unchecked Sendable {
 
 // A presentation value, independent of the sensor's sub-degree precision.
 struct StatusPresentation: Equatable {
+    let tooltip: String
     let title: String
     let icon: String
 
@@ -364,8 +365,13 @@ struct StatusPresentation: Equatable {
         let temp = reading.maxDieTemp
         if let temp {
             let display = unit == "F" ? temp * 9 / 5 + 32 : temp
-            title = " \(Int(display.rounded()))°"
-        } else { title = " --" }
+            let value = "\(Int(display.rounded()))°"
+            title = " \(value)"
+            tooltip = "\(value)\(unit == "F" ? "F" : "C") is the hottest available CPU or GPU die temperature."
+        } else {
+            title = " --"
+            tooltip = "No CPU or GPU die temperature is available."
+        }
         switch temp ?? 0 {
         case 90...: icon = "thermometer.sun.fill"
         case 70...: icon = "thermometer.high"
